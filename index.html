@@ -511,7 +511,7 @@
 </h2>
 <div class="hp-bar-bg"><div id="killer-hp-fill" style="width: 100%;"></div></div>
 <div class="mt-4" id="quiz-container">
-<p class="text-gray-600 text-xs mb-2 font-bold">移動角色碰到對應的英文卡片</p>
+<p class="text-gray-600 text-xs mb-2 font-bold">走出車門，在月台上找對應的英文卡片</p>
 <div class="text-2xl font-black text-blue-700 text-center" id="word-display" aria-live="polite"></div>
 </div>
 </div>
@@ -3053,10 +3053,10 @@ function createConvenienceStore(x, z, side) {
             return true;
         }
 
-        function checkCollision(px, pz) {
+        function checkCollision(px, pz, openSideDoor = null) {
             let inDoorZone = false;
             allSlidingDoors.forEach(d => {
-                if (d.isSide && d.isOpen && Math.abs(pz - d.z) < 1.7 && Math.abs(px - d.x) < 2.0) inDoorZone = true;
+                if (d.isSide && (d.isOpen || d === openSideDoor) && Math.abs(pz - d.z) < 1.7 && Math.abs(px - d.x) < 2.0) inDoorZone = true;
                 if (!d.isSide && Math.abs(px) < 2.2 && Math.abs(pz - d.z) < 1.35) inDoorZone = true;
             });
 
@@ -4083,10 +4083,6 @@ function createConvenienceStore(x, z, side) {
             return isPlayerConsideredInTrain(player.position.x, player.position.z) ? 'train' : 'lobby';
         }
 
-        function getTargetAnswerAreaPreference() {
-            return 'train';
-        }
-
         function getDistractorAreaPreferenceCycle() {
             return ['lobby-left', 'lobby-left-mid', 'lobby-left-front', 'lobby-left-back', null];
         }
@@ -4207,7 +4203,7 @@ function createConvenienceStore(x, z, side) {
 
         function createWordPickup(word, isTarget = false, preferredArea = null, position = null) {
             const pos = position || (isTarget
-                ? findCarriageAnswerPosition()
+                ? findPlatformAnswerPosition()
                 : findWordPickupPosition(11, preferredArea, false));
             if (!pos) return null;
 
@@ -4233,61 +4229,56 @@ function createConvenienceStore(x, z, side) {
         }
 
 
-        function findCarriageAnswerPosition() {
-            const x = answerSideSign() * 1.35;
-            const { x: playerX, z: playerZ } = player.position;
-            const inCarriage = isPlayerConsideredInTrain(playerX, playerZ);
-            const referenceZ = inCarriage ? playerZ : 5;
-            const forwardOffsets = [-5, -8.8];
-            shuffleArrayInPlace(forwardOffsets);
-            for (const offset of [...forwardOffsets, -4, -7, -3, 5, 4, 6, 7]) {
-                const z = referenceZ + offset;
-                if (isPlayerConsideredInTrain(x, z) && !checkCollision(x, z)) {
-                    return { x, y: 2.55, z, area: 'train' };
+        function getPlatformCardPositions(side, referenceZ) {
+            const doors = allSlidingDoors
+                .filter(door => door.isSide && Math.sign(door.x) === side)
+                .sort((a, b) => Math.abs(a.z - referenceZ) - Math.abs(b.z - referenceZ));
+            const positions = [];
+            for (const door of doors) {
+                // Check the complete walk from the aisle through an open door to the platform.
+                let clearDistance = 0;
+                for (let distance = 0; distance <= 9.5; distance += 0.25) {
+                    if (checkCollision(side * distance, door.z, door)) break;
+                    clearDistance = distance;
+                }
+                if (clearDistance >= 8.5) {
+                    const area = side < 0 ? 'platform-left' : 'platform-right';
+                    positions.push({ x: side * Math.min(9.5, clearDistance), y: 2.6, z: door.z, area });
                 }
             }
-            if (!wordPickupSpawnPoints.length) buildWordPickupSpawnPoints();
-            const fallback = wordPickupSpawnPoints
-                .filter(point => point.area === 'train' && Math.abs(point.x - x) < 0.01 &&
-                    isPlayerConsideredInTrain(point.x, point.z) && !checkCollision(point.x, point.z))
-                .sort((a, b) => Math.abs(a.z - referenceZ) - Math.abs(b.z - referenceZ))[0];
-            return fallback ? { ...fallback, y: 2.55 } : null;
+            return positions;
         }
 
-        function ensureCurrentTargetPickupPresent(preferredArea = null) {
-            if (!currentWord) return;
-            const lockedPreference = preferredArea || getTargetAnswerAreaPreference();
-            if (!hasCurrentTargetPickup()) {
-                createWordPickup(currentWord.en, true, lockedPreference);
-            }
+        function findPlatformAnswerPosition() {
+            const candidates = getPlatformCardPositions(answerSideSign(), player.position.z)
+                .filter(point => Math.hypot(point.x - player.position.x, point.z - player.position.z) >= 4)
+                .slice(0, 2);
+            return candidates[Math.floor(Math.random() * candidates.length)] || null;
+        }
+
+        function ensureCurrentTargetPickupPresent() {
+            if (currentWord && !hasCurrentTargetPickup()) createWordPickup(currentWord.en, true);
         }
 
         function spawnWordPickups() {
             clearWordPickups();
             wordPickupSpawnPoints = [];
-            const used = new Set();
             const preferredArea = getPickupAreaPreference();
-            const targetAreaPreference = getTargetAnswerAreaPreference();
-            const targetWord = currentWord ? normalizeWordValue(currentWord.en) : '';
-            if (currentWord) {
-                const targetPickup = createWordPickup(currentWord.en, true, targetAreaPreference);
-                if (targetPickup) used.add(targetWord);
-            }
+            const targetWord = normalizeWordValue(currentWord && currentWord.en);
+            ensureCurrentTargetPickupPresent();
 
-            const shuffled = vocabList.filter(item => !used.has(normalizeWordValue(item.en)));
+            const shuffled = vocabList.filter(item => normalizeWordValue(item.en) !== targetWord);
             shuffleArrayInPlace(shuffled);
             if (currentTargetPickup) {
                 const { x, z } = currentTargetPickup.position;
-                const offsets = [-4, 4, -8, 8, -12, 12];
-                shuffleArrayInPlace(offsets);
-                for (const offset of offsets) {
-                    const laneX = shuffled.length % 2 ? -x : x;
-                    const laneZ = z + offset;
-                    if (!isPlayerConsideredInTrain(laneX, laneZ) || checkCollision(laneX, laneZ)) continue;
-                    if (Math.abs(player.position.z - laneZ) < 2) continue;
+                const side = Math.sign(x);
+                const nearby = [
+                    ...getPlatformCardPositions(side, z).filter(point => Math.abs(point.z - z) >= 6).slice(0, 2),
+                    ...getPlatformCardPositions(-side, z).slice(0, 2)
+                ];
+                for (const point of nearby) {
                     const word = shuffled.shift();
-                    createWordPickup(word.en, false, 'train', { x: laneX, y: 2.55, z: laneZ, area: 'train' });
-                    if (wordPickups.length >= 4) break;
+                    createWordPickup(word.en, false, point.area, point);
                 }
             }
 
@@ -4310,18 +4301,8 @@ function createConvenienceStore(x, z, side) {
                     }
                 }
 
-                if (created) used.add(normalizeWordValue(item.en));
             }
 
-            ensureCurrentTargetPickupPresent(targetAreaPreference);
-
-            if (currentWord && !hasCurrentTargetPickup()) {
-                clearWordPickups();
-                wordPickupSpawnPoints = [];
-                const targetPickup = createWordPickup(currentWord.en, true, targetAreaPreference);
-                if (targetPickup) used.add(targetWord);
-                ensureCurrentTargetPickupPresent(targetAreaPreference);
-            }
         }
 
         function clearCoinPickups() {
@@ -4414,14 +4395,14 @@ function createConvenienceStore(x, z, side) {
                 const isCorrect = targetKey && normalizeWordValue(pickup.userData.word) === targetKey;
 
                 // 只放寬「正確答案」的觸發範圍，避免誤碰錯字導致提前 break
-                if (isCorrect && distSq < targetRadiusSq && answerSideSign() * player.position.x >= 0.75) {
+                if (isCorrect && distSq < targetRadiusSq && answerSideSign() * player.position.x > 4.5) {
                     handleCorrectWordPickup();
                     break;
                 }
             }
 
             if (currentWord && !hasCurrentTargetPickup()) {
-                ensureCurrentTargetPickupPresent(getPickupAreaPreference());
+                ensureCurrentTargetPickupPresent();
             }
         }
 
