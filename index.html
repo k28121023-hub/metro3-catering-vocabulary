@@ -21,13 +21,6 @@
         #killer-hp-fill { width: 100%; height: 100%; background: linear-gradient(90deg, #ff4d4d, #b30000); transition: width 0.3s; }
         #player-hp-fill { width: 100%; height: 100%; background: linear-gradient(90deg, #4da6ff, #0052cc); transition: width 0.3s; }
         
-        .option-btn {
-            display: block; width: 100%; padding: 10px; margin-top: 8px;
-            background: #f0f7ff; border: 1px solid #0052cc; color: #0052cc;
-            border-radius: 6px; text-align: center; transition: all 0.2s;
-            cursor: pointer; font-size: 1rem; font-weight: bold;
-        }
-        .option-btn:hover { background: #0052cc; color: white; }
         
         #status-container { position: absolute; top: 15px; left: 15px; display: flex; flex-direction: column; gap: 10px; z-index: 100; }
         #station-display {
@@ -468,19 +461,8 @@
             color: #574d41;
         }
     
-        #options-container {
-            position: fixed; top: max(29%, 152px); left: clamp(8px, 4vw, 64px); z-index: 101;
-            width: min(360px, 46vw); display: grid; gap: 10px; padding: 3px;
-            max-height: calc(100dvh - max(29vh, 152px) - 8px); overflow: auto;
-        }
-        #options-container[data-side="right"] { left: auto; right: clamp(8px, 4vw, 64px); }
-        #options-container .option-btn {
-            margin: 0; min-height: 64px; font-size: clamp(1rem, 2.5vw, 1.5rem); line-height: 1.15;
-            overflow-wrap: anywhere; touch-action: manipulation;
-        }
-        .option-btn:focus-visible, #touch-controls button:focus-visible { outline: 3px solid #ffbd2e; outline-offset: 1px; }
-        #options-container[hidden], #touch-controls[hidden], #answer-feedback[hidden] { display: none; }
-        #answer-feedback { position: fixed; z-index: 104; bottom: 14px; right: 14px; padding: 8px; background: white; border-radius: 8px; }
+        #touch-controls button:focus-visible { outline: 3px solid #ffbd2e; outline-offset: 1px; }
+        #touch-controls[hidden] { display: none; }
         #touch-controls { display: none; }
         #shop-panel, #message-box { max-height: 94dvh; overflow: auto; }
         #message-box { width: min(92vw, 520px); padding: clamp(16px, 4vw, 40px); }
@@ -503,8 +485,6 @@
             #status-container > .w-48 { width: min(100%, 12rem); padding: 6px; }
             #quiz-container { margin-top: 6px; }
             #word-display { font-size: clamp(1rem, 3vw, 1.375rem); line-height: 1.15; }
-            #options-container { top: max(30%, 126px); gap: 6px; }
-            #options-container .option-btn { min-height: 46px; padding: 5px 8px; }
             #touch-controls { left: 50%; transform: translateX(-50%); grid-template-columns: repeat(3, 44px); gap: 3px; }
             #touch-controls button { height: 44px; }
         }
@@ -531,12 +511,10 @@
 </h2>
 <div class="hp-bar-bg"><div id="killer-hp-fill" style="width: 100%;"></div></div>
 <div class="mt-4" id="quiz-container">
-<p class="text-gray-600 text-xs mb-2 font-bold">選出對應的英文</p>
+<p class="text-gray-600 text-xs mb-2 font-bold">移動角色碰到對應的英文卡片</p>
 <div class="text-2xl font-black text-blue-700 text-center" id="word-display" aria-live="polite"></div>
 </div>
 </div>
-<div id="options-container" role="group" aria-label="英文答案" data-side="left"></div>
-<p id="answer-feedback" role="status" hidden></p>
 <div id="touch-controls" role="group" aria-label="移動方向">
     <button type="button" data-direction="forward" aria-label="向前">↑</button>
     <button type="button" data-direction="left" aria-label="向左">←</button>
@@ -3155,58 +3133,12 @@ function createConvenienceStore(x, z, side) {
             currentWord = nextWord;
             document.getElementById('word-display').innerText = currentWord.zh;
             spawnWordPickups();
-            renderAnswerCards();
             return true;
         }
-
-        let pendingCardWord = null;
 
         function answerSideSign() {
             return answeredWordKeys.size % 2 === 0 ? -1 : 1;
         }
-
-        function showAnswerFeedback(message = '') {
-            const feedback = document.getElementById('answer-feedback');
-            feedback.textContent = message;
-            feedback.hidden = !message;
-        }
-
-        function renderAnswerCards() {
-            const container = document.getElementById('options-container');
-            container.dataset.side = answerSideSign() < 0 ? 'left' : 'right';
-            const distractors = vocabList.filter(word => word !== currentWord);
-            shuffleArrayInPlace(distractors);
-            const choices = [currentWord, ...distractors.slice(0, 2)];
-            shuffleArrayInPlace(choices);
-            container.replaceChildren();
-            for (const word of choices) {
-                const button = document.createElement('button');
-                button.type = 'button';
-                button.className = 'option-btn';
-                button.lang = 'en';
-                button.textContent = word.en;
-                button.addEventListener('click', () => selectAnswerCard(word));
-                container.appendChild(button);
-            }
-            container.hidden = false;
-            showAnswerFeedback();
-        }
-
-        function selectAnswerCard(word) {
-            if (gameState !== 'playing' || isShopOpen || isResolvingCorrectAnswer || !currentWord) return;
-            pendingCardWord = null;
-            if (word !== currentWord) {
-                showAnswerFeedback('再試一次。');
-                return;
-            }
-            if (!isPlayerConsideredInTrain(player.position.x, player.position.z)) {
-                showAnswerFeedback('請先回到車廂內。');
-                return;
-            }
-            showAnswerFeedback();
-            pendingCardWord = word;
-        }
-
 
         function showPoliceShootOverlay() {
             const overlay = document.getElementById('police-shoot-overlay');
@@ -3317,8 +3249,6 @@ function createConvenienceStore(x, z, side) {
             killerHP = Math.max(0, Math.round(100 - (answeredWordKeys.size / vocabList.length) * 100));
             updateKillerHP();
             clearWordPickups();
-            pendingCardWord = null;
-            document.getElementById('options-container').hidden = true;
 
             if (answeredWordKeys.size >= vocabList.length) {
                 currentWord = null;
@@ -3365,10 +3295,7 @@ function createConvenienceStore(x, z, side) {
 
         function endGame(win) {
             gameState = 'over';
-            pendingCardWord = null;
-            document.getElementById('options-container').hidden = true;
             document.getElementById('touch-controls').hidden = true;
-            showAnswerFeedback();
             closeStore();
             document.getElementById('message-box').style.display = 'block';
             if(win) {
@@ -3442,23 +3369,7 @@ function createConvenienceStore(x, z, side) {
                     if (keys.right || touch.has('right')) moveX += speed;
                     if (keys.forward || touch.has('forward')) moveZ -= speed;
                     if (keys.backward || touch.has('backward')) moveZ += speed;
-                    if (moveX !== 0 || moveZ !== 0) pendingCardWord = null;
-                    if (pendingCardWord) {
-                        const sign = answerSideSign();
-                        const previousX = player.position.x;
-                        if (sign * previousX < 0.75) {
-                            moveX = sign * speed;
-                            movePlayerWithCollision(moveX, 0);
-                        }
-                        if (sign * player.position.x >= 0.75) {
-                            handleCorrectWordPickup();
-                        } else if (player.position.x === previousX) {
-                            pendingCardWord = null;
-                            showAnswerFeedback('請先移到車廂走道再點選。');
-                        }
-                    } else if (moveX !== 0 || moveZ !== 0) {
-                        movePlayerWithCollision(moveX, moveZ);
-                    }
+                    if (moveX !== 0 || moveZ !== 0) movePlayerWithCollision(moveX, moveZ);
                 }
 
                 if (moveX === 0 && moveZ === 0) {
@@ -3652,7 +3563,7 @@ function createConvenienceStore(x, z, side) {
             renderer.render(scene, camera);
         }
 
-        function createWordLabelTexture(word, isTarget = false) {
+        function createWordLabelTexture(word) {
             const canvas = document.createElement('canvas');
             canvas.width = 512;
             canvas.height = 180;
@@ -4294,15 +4205,16 @@ function createConvenienceStore(x, z, side) {
             return null;
         }
 
-        function createWordPickup(word, isTarget = false, preferredArea = null, allowRelaxedDistance = false) {
-            const pos = isTarget
+        function createWordPickup(word, isTarget = false, preferredArea = null, position = null) {
+            const pos = position || (isTarget
                 ? findCarriageAnswerPosition()
-                : findWordPickupPosition(11, preferredArea, allowRelaxedDistance);
+                : findWordPickupPosition(11, preferredArea, false));
             if (!pos) return null;
 
-            const texture = createWordLabelTexture(word, isTarget);
+            const texture = createWordLabelTexture(word);
             const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false });
-            const plane = new THREE.Mesh(new THREE.PlaneGeometry(isTarget ? 7.2 : 6.4, isTarget ? 2.5 : 2.2), material);
+            const inCarriage = pos.area === 'train';
+            const plane = new THREE.Mesh(new THREE.PlaneGeometry(inCarriage ? 3.2 : 6.4, inCarriage ? 1.13 : 2.2), material);
             plane.position.set(pos.x, pos.y, pos.z);
             plane.userData.baseY = pos.y;
             plane.userData.floatOffset = Math.random() * Math.PI * 2;
@@ -4326,12 +4238,15 @@ function createConvenienceStore(x, z, side) {
             const { x: playerX, z: playerZ } = player.position;
             const inCarriage = isPlayerConsideredInTrain(playerX, playerZ);
             const referenceZ = inCarriage ? playerZ : 5;
-            for (const offset of [-5, -4, -6, -7, -3, 5, 4, 6, 7]) {
+            const forwardOffsets = [-5, -8.8];
+            shuffleArrayInPlace(forwardOffsets);
+            for (const offset of [...forwardOffsets, -4, -7, -3, 5, 4, 6, 7]) {
                 const z = referenceZ + offset;
                 if (isPlayerConsideredInTrain(x, z) && !checkCollision(x, z)) {
                     return { x, y: 2.55, z, area: 'train' };
                 }
             }
+            if (!wordPickupSpawnPoints.length) buildWordPickupSpawnPoints();
             const fallback = wordPickupSpawnPoints
                 .filter(point => point.area === 'train' && Math.abs(point.x - x) < 0.01 &&
                     isPlayerConsideredInTrain(point.x, point.z) && !checkCollision(point.x, point.z))
@@ -4343,7 +4258,7 @@ function createConvenienceStore(x, z, side) {
             if (!currentWord) return;
             const lockedPreference = preferredArea || getTargetAnswerAreaPreference();
             if (!hasCurrentTargetPickup()) {
-                createWordPickup(currentWord.en, true, lockedPreference, true);
+                createWordPickup(currentWord.en, true, lockedPreference);
             }
         }
 
@@ -4355,13 +4270,26 @@ function createConvenienceStore(x, z, side) {
             const targetAreaPreference = getTargetAnswerAreaPreference();
             const targetWord = currentWord ? normalizeWordValue(currentWord.en) : '';
             if (currentWord) {
-                const targetPickup = createWordPickup(currentWord.en, true, targetAreaPreference, true);
+                const targetPickup = createWordPickup(currentWord.en, true, targetAreaPreference);
                 if (targetPickup) used.add(targetWord);
             }
 
-            const shuffled = [...vocabList]
-                .sort(() => Math.random() - 0.5)
-                .filter(item => !used.has(normalizeWordValue(item.en)));
+            const shuffled = vocabList.filter(item => !used.has(normalizeWordValue(item.en)));
+            shuffleArrayInPlace(shuffled);
+            if (currentTargetPickup) {
+                const { x, z } = currentTargetPickup.position;
+                const offsets = [-4, 4, -8, 8, -12, 12];
+                shuffleArrayInPlace(offsets);
+                for (const offset of offsets) {
+                    const laneX = shuffled.length % 2 ? -x : x;
+                    const laneZ = z + offset;
+                    if (!isPlayerConsideredInTrain(laneX, laneZ) || checkCollision(laneX, laneZ)) continue;
+                    if (Math.abs(player.position.z - laneZ) < 2) continue;
+                    const word = shuffled.shift();
+                    createWordPickup(word.en, false, 'train', { x: laneX, y: 2.55, z: laneZ, area: 'train' });
+                    if (wordPickups.length >= 4) break;
+                }
+            }
 
             const desiredCount = Math.min(Math.max(6, vocabList.length), 10);
             const distractorAreaCycle = getDistractorAreaPreferenceCycle();
@@ -4375,7 +4303,7 @@ function createConvenienceStore(x, z, side) {
                     : [...distractorAreaCycle, null];
 
                 for (const areaPref of areaCycle) {
-                    created = createWordPickup(item.en, false, areaPref, false);
+                    created = createWordPickup(item.en, false, areaPref);
                     if (created) {
                         if (created.userData && created.userData.area && created.userData.area.startsWith('lobby-left')) leftSideCreated++;
                         break;
@@ -4390,7 +4318,7 @@ function createConvenienceStore(x, z, side) {
             if (currentWord && !hasCurrentTargetPickup()) {
                 clearWordPickups();
                 wordPickupSpawnPoints = [];
-                const targetPickup = createWordPickup(currentWord.en, true, targetAreaPreference, true);
+                const targetPickup = createWordPickup(currentWord.en, true, targetAreaPreference);
                 if (targetPickup) used.add(targetWord);
                 ensureCurrentTargetPickupPresent(targetAreaPreference);
             }
@@ -4451,7 +4379,7 @@ function createConvenienceStore(x, z, side) {
         }
 
         function collectOverlappingPickups() {
-            if (!player || gameState !== 'playing') return;
+            if (!player || gameState !== 'playing' || isShopOpen) return;
 
             let collectedCoinThisFrame = false;
             for (let i = coinPickups.length - 1; i >= 0; i--) {
